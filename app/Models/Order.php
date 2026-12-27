@@ -4,24 +4,25 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class Order extends Model {
-    protected $fillable = {
+class Order extends Model
+{
+    protected $fillable = [
         'user_id',
         'total_amount',
-        'status'
-    };
-
-    protected $casts = [
-        'total_amount' => 'decimal:2'
+        'status',
     ];
 
-    public function user(){
-        return $this->belongsTo(User::Class);
+    protected $casts = [
+        'total_amount' => 'decimal:2',
+    ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function vendorOrders()
     {
         return $this->hasMany(VendorOrder::class);
     }
-
 }

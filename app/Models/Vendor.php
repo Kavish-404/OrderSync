@@ -25,7 +25,7 @@ class Vendor extends Model
 
     public function products()
     {
-        return $this->hasMany(s::class);
+        return $this->hasMany(Product::class);
     }
 
     public function vendorOrders()
