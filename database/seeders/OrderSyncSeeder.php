@@ -13,7 +13,9 @@ class OrderSyncSeeder extends Seeder
     public function run(): void
     {
         $this->upsertUser('OrderSync Admin', 'admin@ordersync.test', 'admin');
+
         $this->upsertUser('Demo Customer', 'customer@ordersync.test', 'customer');
+        $this->upsertUser('Alice Patel', 'alice@ordersync.test', 'customer');
 
         $vendorUserOne = $this->upsertUser('TechHub Owner', 'vendor1@ordersync.test', 'vendor');
         $vendorOne = Vendor::query()->firstOrCreate(
@@ -35,15 +37,32 @@ class OrderSyncSeeder extends Seeder
             ]
         );
 
+        $vendorUserThree = $this->upsertUser('HomeNest Owner', 'vendor3@ordersync.test', 'vendor');
+        $vendorThree = Vendor::query()->firstOrCreate(
+            ['user_id' => $vendorUserThree->id],
+            [
+                'business_name' => 'HomeNest Living',
+                'commission_rate' => 8.00,
+                'is_active' => true,
+            ]
+        );
+
         $this->seedProducts($vendorOne, [
             ['name' => 'Mechanical Keyboard', 'price' => 79.99, 'stock' => 25, 'is_active' => true],
             ['name' => 'Wireless Mouse', 'price' => 39.50, 'stock' => 40, 'is_active' => true],
+            ['name' => 'USB-C Monitor', 'price' => 249.00, 'stock' => 8, 'is_active' => true],
             ['name' => 'Legacy USB Hub', 'price' => 19.99, 'stock' => 5, 'is_active' => false],
         ]);
 
         $this->seedProducts($vendorTwo, [
             ['name' => 'Canvas Backpack', 'price' => 54.00, 'stock' => 15, 'is_active' => true],
             ['name' => 'Cotton Hoodie', 'price' => 45.00, 'stock' => 30, 'is_active' => true],
+            ['name' => 'Running Cap', 'price' => 18.00, 'stock' => 3, 'is_active' => true],
+        ]);
+
+        $this->seedProducts($vendorThree, [
+            ['name' => 'LED Desk Lamp', 'price' => 34.00, 'stock' => 20, 'is_active' => true],
+            ['name' => 'Ceramic Mug Set', 'price' => 22.50, 'stock' => 12, 'is_active' => true],
         ]);
     }
 
