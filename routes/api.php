@@ -33,6 +33,7 @@ Route::middleware(['auth:sanctum', 'role:customer'])->group(function (): void {
     Route::get('/orders', [OrderController::class, 'index']);
     Route::post('/orders', [OrderController::class, 'store'])->middleware('idempotent');
     Route::get('/orders/{order}', [OrderController::class, 'show']);
+    Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
 });
 
 // Admin vendor & order management
@@ -60,4 +61,5 @@ Route::prefix('vendor')->middleware(['auth:sanctum', 'role:vendor'])->group(func
 
     Route::get('/orders', [VendorOrderController::class, 'index']);
     Route::get('/orders/{vendorOrder}', [VendorOrderController::class, 'show']);
+    Route::patch('/orders/{vendorOrder}/status', [VendorOrderController::class, 'updateStatus']);
 });

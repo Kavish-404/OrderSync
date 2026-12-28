@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateVendorOrderStatusRequest;
 use App\Models\VendorOrder;
+use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -38,6 +40,24 @@ class VendorOrderController extends Controller
 
         return response()->json([
             'vendor_order' => $vendorOrder,
+        ]);
+    }
+
+    public function updateStatus(
+        UpdateVendorOrderStatusRequest $request,
+        VendorOrder $vendorOrder,
+        OrderService $orderService
+    ): JsonResponse {
+        Gate::authorize('updateStatus', $vendorOrder);
+
+        $updated = $orderService->updateVendorOrderStatus(
+            $vendorOrder,
+            $request->validated('status')
+        );
+
+        return response()->json([
+            'message' => 'Vendor order status updated successfully',
+            'vendor_order' => $updated,
         ]);
     }
 }

@@ -53,6 +53,18 @@ class InventoryService
         $lockedProduct->save();
     }
 
+    public function releaseStock(Product $lockedProduct, int $quantity): void
+    {
+        if ($quantity < 1) {
+            throw ValidationException::withMessages([
+                'quantity' => ['Quantity to release must be at least 1.'],
+            ]);
+        }
+
+        $lockedProduct->stock += $quantity;
+        $lockedProduct->save();
+    }
+
     private function calculateDecrementedStock(int $currentStock, int $quantity): int
     {
         if ($quantity > $currentStock) {

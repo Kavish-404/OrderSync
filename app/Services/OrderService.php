@@ -12,6 +12,14 @@ use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
+    private const ALLOWED_TRANSITIONS = [
+        'pending' => ['confirmed', 'cancelled'],
+        'confirmed' => ['shipped', 'cancelled'],
+        'shipped' => ['delivered'],
+        'delivered' => [],
+        'cancelled' => [],
+    ];
+
     public function __construct(
         private readonly InventoryService $inventory
     ) {}
@@ -115,6 +123,147 @@ class OrderService
                 'vendorOrders.items.product:id,name',
             ]);
         }, attempts: 3);
+    }
+
+    public function updateVendorOrderStatus(VendorOrder $vendorOrder, string $newStatus): VendorOrder
+    {
+        return DB::transaction(function () use ($vendorOrder, $newStatus): VendorOrder {
+            $locked = VendorOrder::query()
+                ->whereKey($vendorOrder->id)
+                ->lockForUpdate()
+                ->with('items')
+                ->firstOrFail();
+
+            $allowedNext = self::ALLOWED_TRANSITIONS[$locked->status] ?? [];
+
+            if (! in_array($newStatus, $allowedNext, true)) {
+                throw ValidationException::withMessages([
+                    'status' => ["Cannot transition vendor order from '{$locked->status}' to '{$newStatus}'."],
+                ]);
+            }
+
+            if ($newStatus === 'cancelled') {
+                $this->restoreItemsStock($locked->items);
+            }
+
+            $locked->status = $newStatus;
+            $locked->save();
+
+            $this->syncOrderStatus($locked->order_id);
+
+            return $locked->fresh([
+                'order:id,user_id,status,created_at',
+                'items.product:id,name',
+            ]);
+        }, attempts: 3);
+    }
+
+    public function cancelOrder(Order $order): Order
+    {
+        return DB::transaction(function () use ($order): Order {
+            $lockedOrder = Order::query()
+                ->whereKey($order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedOrder->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'status' => ["Only pending orders can be cancelled. Current status: '{$lockedOrder->status}'."],
+                ]);
+            }
+
+            $vendorOrders = VendorOrder::query()
+                ->where('order_id', $lockedOrder->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->with('items')
+                ->get();
+
+            foreach ($vendorOrders as $vendorOrder) {
+                if ($vendorOrder->status !== 'pending') {
+                    throw ValidationException::withMessages([
+                        'status' => ['Cannot cancel order because one or more vendor orders are already in progress.'],
+                    ]);
+                }
+            }
+
+            $allItems = $vendorOrders->flatMap(fn (VendorOrder $vo) => $vo->items);
+            $this->restoreItemsStock($allItems);
+
+            foreach ($vendorOrders as $vendorOrder) {
+                $vendorOrder->status = 'cancelled';
+                $vendorOrder->save();
+            }
+
+            $lockedOrder->status = 'cancelled';
+            $lockedOrder->save();
+
+            return $lockedOrder->load([
+                'vendorOrders.vendor:id,business_name',
+                'vendorOrders.items.product:id,name',
+            ]);
+        }, attempts: 3);
+    }
+
+    private function syncOrderStatus(int $orderId): void
+    {
+        $order = Order::query()
+            ->whereKey($orderId)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $statuses = VendorOrder::query()
+            ->where('order_id', $orderId)
+            ->pluck('status');
+
+        $unique = $statuses->unique()->values();
+
+        $newStatus = match (true) {
+            $unique->count() === 1 && $unique->first() === 'cancelled' => 'cancelled',
+            $statuses->contains('delivered') && $unique->diff(['delivered', 'cancelled'])->isEmpty() => 'delivered',
+            $statuses->contains('shipped') => 'shipped',
+            $statuses->contains('confirmed') => 'confirmed',
+            default => 'pending',
+        };
+
+        if ($order->status !== $newStatus) {
+            $order->status = $newStatus;
+            $order->save();
+        }
+    }
+
+    /**
+     * @param  iterable<int, OrderItem>  $items
+     */
+    private function restoreItemsStock(iterable $items): void
+    {
+        $quantitiesByProduct = [];
+
+        foreach ($items as $item) {
+            $productId = (int) $item->product_id;
+            $quantitiesByProduct[$productId] = ($quantitiesByProduct[$productId] ?? 0) + (int) $item->quantity;
+        }
+
+        if ($quantitiesByProduct === []) {
+            return;
+        }
+
+        ksort($quantitiesByProduct);
+
+        $lockedProducts = Product::query()
+            ->whereIn('id', array_keys($quantitiesByProduct))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        foreach ($quantitiesByProduct as $productId => $quantity) {
+            $product = $lockedProducts->get($productId);
+
+            if ($product) {
+                $this->inventory->releaseStock($product, $quantity);
+            }
+        }
     }
 
     /**
