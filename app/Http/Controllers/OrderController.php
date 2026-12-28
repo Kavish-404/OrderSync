@@ -51,4 +51,16 @@ class OrderController extends Controller
             'order' => $order,
         ]);
     }
+
+    public function cancel(Order $order, OrderService $orderService): JsonResponse
+    {
+        Gate::authorize('cancel', $order);
+
+        $cancelled = $orderService->cancelOrder($order);
+
+        return response()->json([
+            'message' => 'Order cancelled successfully',
+            'order' => $cancelled,
+        ]);
+    }
 }
