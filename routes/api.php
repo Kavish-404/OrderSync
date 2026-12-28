@@ -31,7 +31,7 @@ Route::get('/products/{product}', [ProductCatalogController::class, 'show']);
 // Customer orders
 Route::middleware(['auth:sanctum', 'role:customer'])->group(function (): void {
     Route::get('/orders', [OrderController::class, 'index']);
-    Route::post('/orders', [OrderController::class, 'store']);
+    Route::post('/orders', [OrderController::class, 'store'])->middleware('idempotent');
     Route::get('/orders/{order}', [OrderController::class, 'show']);
 });
 
